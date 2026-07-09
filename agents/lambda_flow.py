@@ -112,7 +112,34 @@ class LambdaFlowAgent(flax.struct.PyTreeNode):
         v_pred2 = self.network.select("critic_flow2")(z_t, t, observations, actions, params=grad_params)
         critic_loss = ((v_pred1 - v_target) ** 2 + (v_pred2 - v_target) ** 2).mean()
 
-        return critic_loss, {"critic_loss": critic_loss}
+        # Collapse-diagnosis instrumentation (jit-safe scalar reductions only).
+        # Mirrors the signal set in sw_bellman/agents/swbf_homotopy.py so the
+        # two harnesses can be compared column-for-column around the 500k-900k
+        # collapse window.
+        td_resid = v_pred1 - v_target
+        critic_disagree = jnp.abs(v_pred1 - v_pred2)
+        na_abs = jnp.abs(next_actions)
+        info = {
+            "critic_loss": critic_loss,
+            "v_target/mean": v_target.mean(),
+            "v_target/std": v_target.std(),
+            "v_target/absmax": jnp.abs(v_target).max(),
+            "v_target/min": v_target.min(),
+            "v_target/max": v_target.max(),
+            "v_pred/mean": v_pred1.mean(),
+            "v_pred/absmax": jnp.abs(v_pred1).max(),
+            "critic_disagree/mean": critic_disagree.mean(),
+            "critic_disagree/max": critic_disagree.max(),
+            "td_resid/absmean": jnp.abs(td_resid).mean(),
+            "td_resid/absmax": jnp.abs(td_resid).max(),
+            "x_prime/absmax": jnp.abs(x_prime).max(),
+            "x_prime/mean": x_prime.mean(),
+            "target_velocity/absmax": jnp.abs(target_velocity).max(),
+            "next_action/abs_mean": na_abs.mean(),
+            "next_action/frac_at_clip": (na_abs > 0.99).mean(),
+            "reward/mean": rewards.mean(),
+        }
+        return critic_loss, info
 
     def actor_loss(self, batch, grad_params, rng):
         batch_size, action_dim = batch["actions"].shape

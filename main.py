@@ -111,6 +111,10 @@ def main(_):
     # Train agent.
     train_logger = CsvLogger(os.path.join(FLAGS.save_dir, 'train.csv'))
     eval_logger = CsvLogger(os.path.join(FLAGS.save_dir, 'eval.csv'))
+    # CsvLogger freezes its header on first write; train_logger's first row is
+    # the timing-only epoch_metrics block, which silently drops every later
+    # training/* key. Give update-info metrics their own file.
+    update_logger = CsvLogger(os.path.join(FLAGS.save_dir, 'update.csv'))
     first_time = time.time()
     last_time = time.time()
     for i in tqdm.tqdm(range(1, FLAGS.train_steps + 1), smoothing=0.1, dynamic_ncols=True):
@@ -158,6 +162,7 @@ def main(_):
             if FLAGS.enable_wandb:
                 wandb.log(train_metrics, step=i)
             train_logger.log(train_metrics, step=i)
+            update_logger.log(train_metrics, step=i)
 
         # Evaluate agent.
         if FLAGS.eval_interval != 0 and (i == 1 or i % FLAGS.eval_interval == 0):

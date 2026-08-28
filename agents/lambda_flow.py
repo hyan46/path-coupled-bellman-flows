@@ -78,8 +78,12 @@ class LambdaFlowAgent(flax.struct.PyTreeNode):
         )
         if self.config["ret_agg"] == "min":
             x_prime = jnp.minimum(x_prime1, x_prime2)
-        else:
+        elif self.config["ret_agg"] == "max":
+            x_prime = jnp.maximum(x_prime1, x_prime2)
+        elif self.config["ret_agg"] == "mean":
             x_prime = 0.5 * (x_prime1 + x_prime2)
+        else:
+            raise ValueError(f"Unknown ret_agg: {self.config['ret_agg']!r}")
         x_prime = jnp.where(dones, 0.0, x_prime)
 
         z_t_prime = t * x_prime + (1.0 - t) * eps
@@ -93,8 +97,12 @@ class LambdaFlowAgent(flax.struct.PyTreeNode):
         target_velocity2 = self.network.select("target_critic_flow2")(z_t_prime, t, next_observations, next_actions)
         if self.config["ret_agg"] == "min":
             target_velocity = jnp.minimum(target_velocity1, target_velocity2)
-        else:
+        elif self.config["ret_agg"] == "max":
+            target_velocity = jnp.maximum(target_velocity1, target_velocity2)
+        elif self.config["ret_agg"] == "mean":
             target_velocity = 0.5 * (target_velocity1 + target_velocity2)
+        else:
+            raise ValueError(f"Unknown ret_agg: {self.config['ret_agg']!r}")
         target_velocity = jnp.where(dones, -eps, target_velocity)
 
         epsilon_term = (lam - 1.0) * eps - dones * lam * eps
@@ -300,8 +308,12 @@ class LambdaFlowAgent(flax.struct.PyTreeNode):
             )
         if self.config["q_agg"] == "min":
             q = jnp.minimum(q1, q2)
-        else:
+        elif self.config["q_agg"] == "max":
+            q = jnp.maximum(q1, q2)
+        elif self.config["q_agg"] == "mean":
             q = (q1 + q2) / 2
+        else:
+            raise ValueError(f"Unknown q_agg: {self.config['q_agg']!r}")
         if len(q.shape) > 1:
             actions = flow_actions[jnp.arange(q.shape[0]), jnp.argmax(q, axis=-1)]
         else:

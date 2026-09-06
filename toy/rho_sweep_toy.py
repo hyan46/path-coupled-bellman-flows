@@ -57,14 +57,14 @@ def _eval_hi_res(agent, state, n_samples, ode_steps=400):
         agent.eval_ode_steps = saved
 
 
-def train_and_eval_rho(env_name, rho, seed, steps, query="same_time", n_eval_samples=2000):
+def train_and_eval_rho(env_name, rho, seed, steps, query="same_time", kappa=1.0, n_eval_samples=2000):
     make_env, gamma, eval_state, gt_samples = ENVS[env_name]
     np.random.seed(seed)
     env = make_env()
     env.reset(seed=seed)
     agent = JaxCCSWFlowRL.create_with_kappa_rho(
         env=env, batch_size=512, gamma=gamma, seed=seed,
-        kappa=1.0, noise_correlation=rho, query=query,
+        kappa=kappa, noise_correlation=rho, query=query,
     )
     for _ in range(steps):
         agent.train_step()
@@ -104,6 +104,7 @@ def main():
     p.add_argument("--steps", type=int, default=50_000)
     p.add_argument("--out_dir", type=str, default="results_rho_sweep")
     p.add_argument("--query", choices=["same_time", "retimed"], default="same_time")
+    p.add_argument("--kappa", type=float, default=1.0)
     args = p.parse_args()
 
     out_dir = Path(args.out_dir)
@@ -113,7 +114,7 @@ def main():
     print(f"CC-SW ({args.query}, kappa=1) rho sweep: envs={args.envs} rhos={args.rhos} "
           f"seeds={args.seed_offset}..{args.seed_offset+args.seeds-1} steps={args.steps}\n", flush=True)
 
-    payload = {"seeds": args.seeds, "seed_offset": args.seed_offset, "query": args.query,
+    payload = {"seeds": args.seeds, "seed_offset": args.seed_offset, "query": args.query, "kappa": args.kappa,
                "steps": args.steps, "rhos": args.rhos, "results": {}, "cells": {}}
 
     def _flush():
@@ -128,7 +129,7 @@ def main():
             w1s = []
             for seed in range(args.seed_offset, args.seed_offset + args.seeds):
                 _t0 = _time.time()
-                cell = train_and_eval_rho(env_name, rho, seed, args.steps, query=args.query)
+                cell = train_and_eval_rho(env_name, rho, seed, args.steps, query=args.query, kappa=args.kappa)
                 _t1 = _time.time()
                 cell["secs"] = _t1 - _t0
                 print(f"  [{env_name} rho={rho} seed={seed} {args.query}] W1={cell['w1']:.4f} ({cell['secs']:.0f}s)", flush=True)

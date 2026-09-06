@@ -44,6 +44,7 @@ def main():
     p.add_argument("--query", required=True, choices=["same_time", "retimed"])
     p.add_argument("--kappa", type=float, required=True)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--rho", type=float, default=0.0)
     p.add_argument("--out", required=True)
     p.add_argument("--checkpoints", type=int, nargs="+", default=CHECKPOINTS)
     args = p.parse_args()
@@ -54,7 +55,7 @@ def main():
     env.reset(seed=args.seed)
     agent = JaxCCSWFlowRL.create_with_kappa_rho(
         env=env, batch_size=512, gamma=gamma, seed=args.seed,
-        kappa=args.kappa, noise_correlation=0.0, query=args.query,
+        kappa=args.kappa, noise_correlation=args.rho, query=args.query,
         tau=0.0,  # target NEVER moves via Polyak; refresh is the hard swap only
     )
     states = list(range(1, env.n - 1)) if args.env == "discrete_mc" else [eval_state]
@@ -66,7 +67,7 @@ def main():
             gamma=gamma, start_state=(st if args.env == "discrete_mc" else None))
         oracle[st] = (float(np.mean(s0)), float(np.std(s0, ddof=1) / np.sqrt(len(s0))), s0)
 
-    out = {"env": args.env, "gamma": gamma, "query": args.query, "kappa": args.kappa,
+    out = {"env": args.env, "gamma": gamma, "query": args.query, "kappa": args.kappa, "rho": args.rho,
            "seed": args.seed, "e_steps": E_STEPS, "n_learned": N_LEARNED,
            "oracle_mult": ORACLE_MULT,
            "oracle_se_mean": float(np.mean([v[1] for v in oracle.values()])),

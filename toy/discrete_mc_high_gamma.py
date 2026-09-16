@@ -51,14 +51,19 @@ def corrected_sampler(env, gamma, n_samples, seed, start_state=EVAL_STATE):
     return rng.choice(atoms, size=n_samples, p=w / tot)
 
 
-def train_bootstrapped(env, gamma, seed, steps, method_kwargs, n_eval_samples=4000):
+def train_bootstrapped(env, gamma, seed, steps, method_kwargs, n_eval_samples=4000,
+                        true_mean=None, log_every=0, log_list=None):
     np.random.seed(seed)
     env.reset(seed=seed)
     agent = JaxCCSWFlowRL.create_with_kappa_rho(
         env=env, batch_size=512, gamma=gamma, seed=seed, **method_kwargs
     )
-    for _ in range(steps):
+    for step in range(steps):
         agent.train_step()
+        if log_every and step % log_every == 0:
+            l = get_learned_distribution_flow(agent, state=EVAL_STATE, n_samples=1000)
+            bias_pct = 100 * (float(np.mean(l)) - true_mean) / true_mean if true_mean else None
+            log_list.append({"step": step, "mean": float(np.mean(l)), "bias_pct": bias_pct})
     learned = get_learned_distribution_flow(agent, state=EVAL_STATE, n_samples=n_eval_samples)
     return np.asarray(learned)
 
@@ -102,6 +107,7 @@ def main():
     p.add_argument("--steps", type=int, default=50000)
     p.add_argument("--gamma", type=float, default=0.995)
     p.add_argument("--methods", nargs="+", default=["rho0", "rho1", "pcbf", "bcfm"])
+    p.add_argument("--log_every", type=int, default=0, help="D0: log bias-vs-steps checkpoints for bootstrapped methods (0=disabled)")
     p.add_argument("--out_path", type=str, default="results/discrete_mc_high_gamma_20260916.json")
     args = p.parse_args()
 
@@ -126,10 +132,12 @@ def main():
 
     for method in args.methods:
         t0 = _time.time()
+        ckpt_log = []
         if method == "bcfm":
             learned = train_bcfm(env, args.gamma, args.seed, args.steps)
         else:
-            learned = train_bootstrapped(env, args.gamma, args.seed, args.steps, METHOD_KWARGS[method])
+            learned = train_bootstrapped(env, args.gamma, args.seed, args.steps, METHOD_KWARGS[method],
+                                          true_mean=true_mean, log_every=args.log_every, log_list=ckpt_log)
         lmean, lstd = float(learned.mean()), float(learned.std())
         bias_pct = 100 * (lmean - true_mean) / true_mean
         w1 = wasserstein_distance(learned, true_returns)
@@ -137,7 +145,7 @@ def main():
               f"({_time.time()-t0:.0f}s)", flush=True)
         results["runs"][method] = {
             "learned_mean": lmean, "learned_std": lstd, "bias_pct": bias_pct,
-            "w1": float(w1), "learned_samples": learned.tolist(),
+            "w1": float(w1), "learned_samples": learned.tolist(), "ckpt_log": ckpt_log,
         }
         with open(out_path, "w") as f:
             json.dump(results, f)

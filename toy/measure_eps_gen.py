@@ -38,17 +38,23 @@ from agent.jax_agent_ccsw import JaxCCSWFlowRL
 from jax_models import ode_solve
 
 
-def measure_eps_gen_now(agent, env, true_mean, n_samples=4000, seed=0):
+def measure_eps_gen_now(agent, env, true_mean, n_samples=4000, seed=0, ode_steps=None):
     """Replicates the training loop's own x_prime generation exactly:
     rho=0 -> eps_succ is independent noise (eps_aux), ode_solve on the
-    CURRENT target_params, same train_ode_steps, next_states = the single
-    eval state (this env is single-state / Discrete(1))."""
+    CURRENT target_params, next_states = the single eval state (this env
+    is single-state / Discrete(1)). ode_steps defaults to the agent's own
+    train_ode_steps (matching the training loop); pass a larger value to
+    test whether Euler-integration coarseness explains the bias (math_lead
+    follow-up, EVT-20260916-D3AD92: if a 10x-steps integrator closes the
+    gap, integration bias IS eps_gen and raising train_ode_steps is the
+    fix; if it doesn't move, the learned field itself carries the bias)."""
+    steps = ode_steps if ode_steps is not None else agent.train_ode_steps
     rng = jax.random.PRNGKey(seed)
     eps_succ = jax.random.normal(rng, (n_samples, 1))  # rho=0: pure independent noise
     next_states = jnp.zeros((n_samples,), dtype=jnp.int32)
     x_prime = ode_solve(
         agent.model.apply, agent.state.target_params, eps_succ,
-        s=next_states, a=None, steps=agent.train_ode_steps,
+        s=next_states, a=None, steps=steps,
     )
     gen_mean = float(jnp.mean(x_prime))
     return gen_mean - true_mean, gen_mean
@@ -78,17 +84,26 @@ def main():
     true_mean = float(np.mean(true_returns))
     print(f"true oracle mean: {true_mean:.4f}", flush=True)
 
-    log = {"steps": [], "eps_gen": [], "eps_gen_pct": [], "gen_mean": [], "true_mean": true_mean}
+    hi_steps = agent.train_ode_steps * 10
+    log = {"steps": [], "eps_gen": [], "eps_gen_pct": [], "gen_mean": [], "true_mean": true_mean,
+           "eps_gen_hi": [], "eps_gen_hi_pct": [], "gen_mean_hi": [],
+           "train_ode_steps": agent.train_ode_steps, "hi_ode_steps": hi_steps}
     t0 = _time.time()
     for step in range(args.steps + 1):
         if step % args.log_every == 0:
             eps_gen, gen_mean = measure_eps_gen_now(agent, env, true_mean, seed=args.seed + step)
+            eps_gen_hi, gen_mean_hi = measure_eps_gen_now(
+                agent, env, true_mean, seed=args.seed + step, ode_steps=hi_steps)
             log["steps"].append(step)
             log["eps_gen"].append(eps_gen)
             log["eps_gen_pct"].append(100 * eps_gen / true_mean)
             log["gen_mean"].append(gen_mean)
-            print(f"[step {step:>6}] eps_gen={eps_gen:+.4f} ({100*eps_gen/true_mean:+.2f}% of true) "
-                  f"gen_mean={gen_mean:.4f}  ({_time.time()-t0:.0f}s elapsed)", flush=True)
+            log["eps_gen_hi"].append(eps_gen_hi)
+            log["eps_gen_hi_pct"].append(100 * eps_gen_hi / true_mean)
+            log["gen_mean_hi"].append(gen_mean_hi)
+            print(f"[step {step:>6}] eps_gen={eps_gen:+.4f} ({100*eps_gen/true_mean:+.2f}%)  "
+                  f"eps_gen_hi(x10 steps)={eps_gen_hi:+.4f} ({100*eps_gen_hi/true_mean:+.2f}%)  "
+                  f"({_time.time()-t0:.0f}s elapsed)", flush=True)
             with open(out_path, "w") as f:
                 json.dump(log, f, indent=2)
         if step < args.steps:

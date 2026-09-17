@@ -1,5 +1,21 @@
 # bcfm_no_bootstrap.py
-"""BCFM baseline: plain (behavior-cloning) flow matching fit DIRECTLY to
+"""NAMING ERROR, flagged 2026-09-17, EVT-20260917-559203: everything this
+file calls "BCFM" is NOT the actual BCFM from the Value Flows paper
+(ICLR 2026, Eq 17-18, "Bootstrapped Conditional Flow Matching"). Real BCFM
+IS bootstrapped and rho=1-coupled -- see real_bcfm.py for the correct
+implementation (create_with_kappa_rho(kappa=0.0, noise_correlation=1.0,
+query="same_time"), no new agent code needed at all). This file's
+diagnostic (direct oracle-sample fitting, no bootstrap whatsoever) is
+still a legitimate, useful control -- it should just never have been
+named "BCFM". Not renamed yet (multiple downstream scripts reference this
+file's "bcfm" method key; renaming mid-flight risked breaking in-progress
+jobs) -- treat every "bcfm"/"BCFM" label in THIS file and its callers as
+this oracle-direct-fit diagnostic, not the paper's method, until a proper
+rename lands.
+
+Original (now-corrected-in-meaning-only) docstring below:
+
+BCFM baseline: plain (behavior-cloning) flow matching fit DIRECTLY to
 real return samples -- NO recursive velocity bootstrapping, no target
 network, no self-referential training signal of any kind.
 

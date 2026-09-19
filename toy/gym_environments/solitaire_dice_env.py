@@ -282,7 +282,12 @@ class SolitaireDiceEnv(gym.Env):
             return_values = k_values.astype(float)
         else:
             # Discounted: returns are (1 - γ^(k+1)) / (1 - γ)
-            return_values = (1 - self.gamma ** (k_values + 1)) / (1 - self.gamma)
+            # FIX 2026-09-19 (EVT-20260919-FBCC4D): step() pays reward 0 on the
+            # terminating roll, so a run with k successes returns sum_{j<k} gamma^j
+            # = (1 - gamma^k)/(1 - gamma). The previous (k_values + 1) paid the
+            # death roll too (mean 4.0 instead of 10/3 at gamma=0.9; W1 between
+            # the two models = E[gamma^k] = 2/3).
+            return_values = (1 - self.gamma ** k_values) / (1 - self.gamma)
         
         return return_values, probs
     
@@ -312,7 +317,12 @@ class SolitaireDiceEnv(gym.Env):
             return_values = k_values.astype(float)
         else:
             # Discounted: returns are (1 - γ^(k+1)) / (1 - γ)
-            return_values = (1 - self.gamma ** (k_values + 1)) / (1 - self.gamma)
+            # FIX 2026-09-19 (EVT-20260919-FBCC4D): step() pays reward 0 on the
+            # terminating roll, so a run with k successes returns sum_{j<k} gamma^j
+            # = (1 - gamma^k)/(1 - gamma). The previous (k_values + 1) paid the
+            # death roll too (mean 4.0 instead of 10/3 at gamma=0.9; W1 between
+            # the two models = E[gamma^k] = 2/3).
+            return_values = (1 - self.gamma ** k_values) / (1 - self.gamma)
         
         return return_values
     
